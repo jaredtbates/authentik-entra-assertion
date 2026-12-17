@@ -77,19 +77,6 @@ version.
 Removing a source's client assertion settings (API `DELETE`, or a blueprint entry with
 `state: absent`) returns it to sending its client secret.
 
-## Moving from the patched fork image
-
-The fork (`ghcr.io/jaredtbates/authentik-server:*-entra*`) stored these settings as columns
-on authentik's own OAuth source table. If you deployed it, revert those columns while still
-running the fork image, then switch images:
-
-```
-ak migrate authentik_sources_oauth 0016
-```
-
-Then set up the source again as above. The federation URLs are unchanged, so an existing
-Entra federated credential keeps working.
-
 ## Uninstalling
 
 Drop the plugin's table while the plugin image is still running, then switch back to the

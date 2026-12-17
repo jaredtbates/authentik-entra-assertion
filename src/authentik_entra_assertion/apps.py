@@ -10,7 +10,7 @@ class AuthentikEntraAssertionConfig(ManagedAppConfig):
     name = "authentik_entra_assertion"
     label = "authentik_entra_assertion"
     verbose_name = "authentik Entra ID client assertions"
-    # Same path the fork used, so an issuer already entered in Entra keeps working
+    # Federated issuers are https://<host>/source/oauth/federation/<source slug>
     mountpoint = "source/oauth/federation/"
     default = True
 
