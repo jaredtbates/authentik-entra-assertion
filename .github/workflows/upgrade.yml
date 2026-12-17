@@ -40,7 +40,7 @@ jobs:
       target: ${{ steps.check.outputs.target }}
       needed: ${{ steps.check.outputs.needed }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: check
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -85,7 +85,7 @@ jobs:
       TARGET: ${{ needs.check.outputs.target }}
       IMAGE: ${{ needs.build.outputs.image }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
