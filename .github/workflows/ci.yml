@@ -1,0 +1,122 @@
+---
+# Test the plugin inside the official authentik image, then publish
+# ghcr.io/<owner>/<repo>:<authentik version>.
+#
+# - Pushes to main: the version in AUTHENTIK_VERSION and the latest authentik release.
+# - Daily: the latest authentik release, if it has no image here yet. When a new release
+#   breaks the plugin, this run fails and GitHub emails you; nothing is published.
+# - Manual: any authentik version.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      authentik_version:
+        description: "authentik version, such as 2026.11.0 (default: AUTHENTIK_VERSION)"
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    outputs:
+      versions: ${{ steps.pick.outputs.versions }}
+      latest: ${{ steps.pick.outputs.latest }}
+      image: ${{ steps.pick.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - id: pick
+        env:
+          INPUT_VERSION: ${{ inputs.authentik_version }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          pinned="$(cat AUTHENTIK_VERSION)"
+          latest="$(gh api repos/goauthentik/authentik/releases/latest --jq .tag_name)"
+          latest="${latest#version/}"
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) versions="${INPUT_VERSION:-$pinned}" ;;
+            schedule)
+              if docker manifest inspect "$image:$latest" >/dev/null 2>&1; then
+                versions=""
+              else
+                versions="$latest"
+              fi ;;
+            *) versions="$(printf '%s\n%s\n' "$pinned" "$latest" | sort -u | xargs)" ;;
+          esac
+          echo "Versions to build: ${versions:-none}"
+          {
+            echo "versions=$(jq -cn --arg v "$versions" '$v | split(" ") | map(select(. != ""))')"
+            echo "latest=$latest"
+            echo "image=$image"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: versions
+    if: needs.versions.outputs.versions != '[]'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.versions) }}
+    env:
+      IMAGE: ${{ needs.versions.outputs.image }}
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test inside authentik ${{ matrix.version }}
+        run: scripts/test.sh "$VERSION"
+      - name: Boot the image and check the plugin loads
+        run: scripts/smoke.sh
+        env:
+          SMOKE_LOG: smoke-server.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-server-${{ matrix.version }}
+          path: smoke-server.log
+          if-no-files-found: ignore
+      - if: github.event_name != 'pull_request'
+        uses: docker/setup-qemu-action@v4
+      - if: github.event_name != 'pull_request'
+        uses: docker/setup-buildx-action@v4
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - id: tags
+        if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo "tags<<EOF"
+            echo "$IMAGE:$VERSION"
+            echo "$IMAGE:$VERSION-${GITHUB_SHA::10}"
+            if [ "$VERSION" = "${{ needs.versions.outputs.latest }}" ]; then echo "$IMAGE:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: final
+          platforms: linux/amd64,linux/arm64
+          build-args: AUTHENTIK_VERSION=${{ matrix.version }}
+          tags: ${{ steps.tags.outputs.tags }}
+          push: true

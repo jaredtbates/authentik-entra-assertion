@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+# Example: turn on federated client assertions for an existing Entra ID source.
+# Adjust the slug, keypair name and base URL, then put this file in authentik's
+# blueprints folder (mounted at /blueprints/custom in most deployments), or paste it
+# under Customization > Blueprints.
+version: 1
+metadata:
+  name: Entra ID client assertion
+entries:
+  - model: authentik_entra_assertion.clientassertion
+    identifiers:
+      source: !Find [authentik_sources_oauth.oauthsource, [slug, entra-id]]
+    attrs:
+      # An RSA keypair from System > Certificates
+      key: !Find [authentik_crypto.certificatekeypair, [name, entra-id-assertion]]
+      # certificate: upload the keypair's certificate to the Entra app registration
+      # federated: add a federated credential to the Entra app registration instead
+      mode: federated
+      # Pin the issuer, so it doesn't depend on which hostname served a request
+      issuer_base_url: https://auth.example.com
+      # Optional; defaults shown
+      # subject: entra-id                       # the source slug
+      # audience: api://AzureADTokenExchange

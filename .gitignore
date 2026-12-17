@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+unittest.xml
+smoke-server.log

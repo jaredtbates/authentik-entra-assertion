@@ -1,0 +1,24 @@
+[project]
+name = "authentik-entra-assertion"
+version = "0.1.0"
+description = "authentik plugin: certificate and federated client assertions for Entra ID sources"
+requires-python = ">=3.14"
+# Runs inside authentik's own environment; it has no dependencies of its own.
+dependencies = []
+
+# Same style as authentik
+[tool.black]
+line-length = 100
+target-version = ["py314"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+exclude = ["**/migrations/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ", "PL", "BLE"]
+ignore = ["DJ001", "PLC0415"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["authentik", "authentik_entra_assertion"]
