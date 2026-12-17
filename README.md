@@ -31,16 +31,28 @@ The repository is private, so the image is too. Either add a GitHub token with
 `read:packages` as a registry credential where you deploy, or make the package public
 (GitHub > Packages > authentik-entra-assertion > Package settings).
 
-### Upgrading authentik
+### Releases
 
-A daily CI run checks for a new authentik release, runs the plugin's tests inside it, and
-publishes `:<new version>` if they pass. If they fail, nothing is published, and GitHub
-emails you about the failed run. To upgrade, change the tag in your deployment, just as
-you would with the official image. Update `AUTHENTIK_VERSION` in this repository to
-the version you run.
+Everything after a new authentik release is automatic (`.github/workflows/upgrade.yml`).
+Once a day, if authentik has released a version newer than
+[`AUTHENTIK_VERSION`](AUTHENTIK_VERSION), the workflow:
 
-To build a specific version by hand, run the `ci` workflow from the Actions tab with that
-version.
+1. runs the plugin's tests inside the official image of that version, and boots it to
+   check the plugin loads;
+2. publishes `:<new version>`, `:<new version>-<commit>` and `:latest`;
+3. commits the new version to `AUTHENTIK_VERSION`;
+4. tags `authentik-<version>` and publishes a GitHub release with the image name, links to
+   authentik's release notes, and the plugin changes since the previous release.
+
+If the tests fail, nothing is published, committed or released, and GitHub emails you
+about the failed run. The check repeats daily, so once a fix lands on main, the next run
+completes the upgrade. Run **upgrade** from the Actions tab to do this now; it also takes a
+specific version, and a dry run that only tests and builds.
+
+Changes to the plugin itself (pushes to main, `.github/workflows/ci.yml`) are tested
+against `AUTHENTIK_VERSION` and republish that version's image.
+
+To upgrade your deployment, change the image tag, as you would with the official image.
 
 ## Setup
 

@@ -1,0 +1,89 @@
+---
+# Test the plugin inside one authentik version and, if asked, publish the image.
+# Called by ci.yml and upgrade.yml.
+name: build
+
+on:
+  workflow_call:
+    inputs:
+      authentik_version:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: false
+      ref:
+        description: "Commit to build (default: the triggering commit)"
+        type: string
+        default: ""
+    outputs:
+      image:
+        value: ${{ jobs.build.outputs.image }}
+      digest:
+        value: ${{ jobs.build.outputs.digest }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      VERSION: ${{ inputs.authentik_version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Test inside authentik ${{ inputs.authentik_version }}
+        run: scripts/test.sh "$VERSION"
+      - name: Boot the image and check the plugin loads
+        run: |
+          docker build --build-arg "AUTHENTIK_VERSION=$VERSION" -t smoke:local .
+          scripts/smoke.sh smoke:local
+        env:
+          SMOKE_LOG: smoke-server.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-server-${{ inputs.authentik_version }}
+          path: smoke-server.log
+          if-no-files-found: ignore
+      - id: tags
+        if: inputs.publish
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          latest="$(gh api repos/goauthentik/authentik/releases/latest --jq .tag_name)"
+          sha="$(git rev-parse --short=10 HEAD)"
+          {
+            echo "image=$image"
+            echo "tags<<EOF"
+            echo "$image:$VERSION"
+            echo "$image:$VERSION-$sha"
+            if [ "$VERSION" = "${latest#version/}" ]; then echo "$image:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - if: inputs.publish
+        uses: docker/setup-qemu-action@v4
+      - if: inputs.publish
+        uses: docker/setup-buildx-action@v4
+      - if: inputs.publish
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      - id: push
+        if: inputs.publish
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: final
+          platforms: linux/amd64,linux/arm64
+          build-args: AUTHENTIK_VERSION=${{ inputs.authentik_version }}
+          tags: ${{ steps.tags.outputs.tags }}
+          push: true

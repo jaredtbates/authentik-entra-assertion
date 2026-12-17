@@ -1,7 +1,8 @@
 # The official authentik image plus this plugin. Nothing in authentik itself is changed:
 # the plugin is copied into the image's Python environment, and authentik loads it through
 # data.user_settings at startup.
-ARG AUTHENTIK_VERSION=2026.11.0
+# No default: the version comes from the AUTHENTIK_VERSION file, via --build-arg
+ARG AUTHENTIK_VERSION
 
 FROM ghcr.io/goauthentik/server:${AUTHENTIK_VERSION} AS plugin
 

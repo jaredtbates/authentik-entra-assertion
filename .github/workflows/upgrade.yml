@@ -1,0 +1,125 @@
+---
+# Follow authentik releases. Daily, if authentik has released a version newer than
+# AUTHENTIK_VERSION:
+#   1. test the plugin inside it and publish the image (build.yml)
+#   2. commit the new version to AUTHENTIK_VERSION
+#   3. tag authentik-<version> and publish a GitHub release
+# If the tests fail, nothing is committed or published and GitHub emails you about the
+# failed run. It retries every day until a plugin fix lands on main.
+name: upgrade
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "authentik version to move to (default: latest release)"
+        required: false
+      dry_run:
+        description: "Test and build only: publish, commit and release nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: upgrade
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+      target: ${{ steps.check.outputs.target }}
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          current="$(cat AUTHENTIK_VERSION)"
+          if [ -n "$INPUT_VERSION" ]; then
+            target="$INPUT_VERSION"
+          else
+            target="$(gh api repos/goauthentik/authentik/releases/latest --jq .tag_name)"
+            target="${target#version/}"
+          fi
+          newest="$(printf '%s\n%s\n' "$current" "$target" | sort -V | tail -n1)"
+          if [ "$DRY_RUN" = "true" ]; then
+            needed=true
+          elif [ "$target" != "$current" ] && [ "$newest" = "$target" ]; then
+            needed=true
+          else
+            needed=false
+          fi
+          echo "current=$current target=$target needed=$needed"
+          {
+            echo "current=$current"
+            echo "target=$target"
+            echo "needed=$needed"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      authentik_version: ${{ needs.check.outputs.target }}
+      publish: ${{ !inputs.dry_run }}
+
+  release:
+    needs: [check, build]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    env:
+      CURRENT: ${{ needs.check.outputs.current }}
+      TARGET: ${{ needs.check.outputs.target }}
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Commit AUTHENTIK_VERSION
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "$TARGET" > AUTHENTIK_VERSION
+          git commit -am "Move to authentik $TARGET"
+          # main may have moved since the build started
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git tag "authentik-$TARGET"
+          git push origin "authentik-$TARGET"
+      - name: Publish the GitHub release
+        run: |
+          previous="$(git tag --list 'authentik-*' --sort=-v:refname | grep -vx "authentik-$TARGET" | head -n1)"
+          {
+            echo "Tested against authentik $TARGET and published."
+            echo
+            echo '```'
+            echo "$IMAGE:$TARGET"
+            echo '```'
+            echo
+            echo "authentik release notes: https://docs.goauthentik.io/docs/releases/"
+            echo "Upstream release: https://github.com/goauthentik/authentik/releases/tag/version/$TARGET"
+            echo
+            echo "Previously: authentik $CURRENT"
+            if [ -n "$previous" ]; then
+              echo
+              echo "Plugin changes since $previous:"
+              git log --no-merges --format='- %s' "$previous..HEAD" \
+                | grep -v '^- Move to authentik ' || echo "- none"
+            fi
+          } > notes.md
+          gh release create "authentik-$TARGET" --title "authentik $TARGET" \
+            --notes-file notes.md --latest
