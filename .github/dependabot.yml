@@ -1,0 +1,24 @@
+---
+# authentik itself is not managed here: the upgrade workflow follows its releases.
+version: 2
+updates:
+  # Actions used by the workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+
+  # Images in the Dockerfile other than authentik's, such as the uv binary in the test stage
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "ghcr.io/goauthentik/server"
+    commit-message:
+      prefix: "docker"
