@@ -1,3 +1,4 @@
+# check=skip=InvalidDefaultArgInFrom
 # The official authentik image plus this plugin. Nothing in authentik itself is changed:
 # the plugin is copied into the image's Python environment, and authentik loads it through
 # data.user_settings at startup.
