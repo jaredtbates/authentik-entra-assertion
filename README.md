@@ -27,10 +27,6 @@ ghcr.io/jaredtbates/authentik-entra-assertion:2026.11.0-<commit>     # pinned
 Use it for **both** the server and worker services. Nothing else in your compose file
 changes.
 
-The repository is private, so the image is too. Either add a GitHub token with
-`read:packages` as a registry credential where you deploy, or make the package public
-(GitHub > Packages > authentik-entra-assertion > Package settings).
-
 ### Releases
 
 Everything after a new authentik release is automatic (`.github/workflows/upgrade.yml`).
